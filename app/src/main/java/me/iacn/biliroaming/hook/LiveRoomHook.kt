@@ -60,6 +60,46 @@ class LiveRoomHook(classLoader: ClassLoader) : BaseHook(classLoader) {
                 }
             }
         }
+        // 礼物星球挂件：room_info 里的 collection_praise_process 只给初始数据，
+        // 后续 socket 消息还会不断刷新并重新弹出。因此除了在 JsonHook 里清掉
+        // 初始数据，这里再把「展示 / 刷新」入口一起拦掉。
+        // 解包依据（9.8.0）：com.bilibili.bililive.room.biz.revenueplay.service.h
+        // 的日志 tag 是 LiveRoomGiftStarPendantBizServiceImpl：
+        //  - wf()      → 通知房间容器展示集赞挂件
+        //  - qg(a)     → 收到集赞进度更新后通知容器刷新
+        val purifyLivePopups = sPrefs.getStringSet("purify_live_popups", null) ?: setOf()
+        if (sPrefs.getBoolean("hidden", false)) {
+            if (purifyLivePopups.contains("giftStar")) {
+                runCatching {
+                    val giftStarService =
+                        ("com.bilibili.bililive.room.biz.revenueplay.service.h" from mClassLoader)
+                            ?: return@runCatching
+                    giftStarService.declaredMethods.firstOrNull {
+                        it.name == "wf" && it.parameterTypes.isEmpty()
+                    }?.hookBeforeMethod { param -> param.result = null }
+                    giftStarService.declaredMethods.firstOrNull {
+                        it.name == "qg" && it.parameterTypes.size == 1
+                    }?.hookBeforeMethod { param -> param.result = null }
+                }.onFailure { Log.d("LiveRoom: 拦截礼物星球挂件失败 $it") }
+            }
+            if (purifyLivePopups.contains("roomNews")) {
+                // 虚拟区速报：初始数据来自 room_info.room_news，之后还会被
+                // ROOM_NEWS_UPDATE 消息通过 interaction.Q.e(RoomNews) 刷新，
+                // 所以把这条唯一的刷新入口也拦掉。
+                runCatching {
+                    val roomNewsClass =
+                        ("com.bilibili.bililive.videoliveplayer.net.beans.gateway.roominfo.BiliLiveRoomEssentialInfo\$RoomNews" from mClassLoader)
+                            ?: return@runCatching
+                    val interaction =
+                        ("com.bilibili.bililive.room.biz.interaction.Q" from mClassLoader)
+                            ?: return@runCatching
+                    interaction.declaredMethods.firstOrNull { m ->
+                        m.name == "e" && m.parameterTypes.size == 1 &&
+                                m.parameterTypes[0] == roomNewsClass
+                    }?.hookBeforeMethod { param -> param.result = null }
+                }.onFailure { Log.d("LiveRoom: 拦截虚拟区速报失败 $it") }
+            }
+        }
         if (!sPrefs.getBoolean("revert_live_room_feed", false)) {
             return
         }

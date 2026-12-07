@@ -446,6 +446,15 @@ class JsonHook(classLoader: ClassLoader) : BaseHook(classLoader) {
                             ?.setObjectField("followCard", null)
                     if (hidden && purifyLivePopups.contains("banner"))
                         result.setObjectField("bannerInfo", null)
+                    // 礼物星球（右上角集赞挂件）：数据来自 room_info 之外的
+                    // progress_for_widget.collection_praise_process
+                    if (hidden && purifyLivePopups.contains("giftStar"))
+                        result.getObjectFieldOrNull("revenueGiftPendantInfo")
+                            ?.setObjectField("collectionPraiseProcess", null)
+                    // 虚拟区速报（右上角速报挂件）：数据来自 room_info.room_news
+                    if (hidden && purifyLivePopups.contains("roomNews"))
+                        result.getObjectFieldOrNull("essentialInfo")
+                            ?.setObjectField("roomNews", null)
                     if (hidden && sPrefs.getBoolean("no_live_mask", false))
                         result.setObjectField("areaMaskInfo", null)
                 }
